@@ -42,7 +42,6 @@
             border: 1px solid #ced4da; 
             border-radius: 6px; 
             font-size: 14px; 
-            outline: none; 
         }
         .schedule-grid { 
             display: flex; 
@@ -83,7 +82,7 @@
             font-weight: 500; 
         }
         .cancel-btn { 
-            background-color: #dc3545; 
+            background-color: #b02a37; 
             color: white; 
             border: none; 
             padding: 6px 12px; 
@@ -95,26 +94,85 @@
         .cancel-btn:hover { 
             background-color: #c82333; 
         }
+        .date-picker-area input:focus-visible,
+        .cancel-btn:focus-visible,
+        .book-btn:focus-visible{
+            outline: 3px solid #0d6efd;
+            outline-offset: 2px;
+        }
+        .book-btn{
+            background-color: #157347;
+            color: #ffffff;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        .book-btn:hover{
+            background-color: #146c43;
+        }
     </style>
 </head>
 <body>
-    <div class = "dashboard-container">
+    <main class = "dashboard-container">
         <div class = "dashboard-header">
-            <h1>Business Bookings</h1>
+            <div>
+                <h1>{{ business_name | title }} Schedule</h1>
+                <small style="color: #495057;">Owner ID: #{{ owner_id }} • <a href="/logout" style="color: #842029; text-decoration: underline; font-weight: 600;">Log Out</a> - <a href="/book/{{ owner_id }}" target="_blank" style="color: #0b5ed7; font-weight: 600;">Client Booking Link</a></small>
+            </div>
             <div class = "date-picker-area">
-                <label for = "scheduleDate" style="font-weight: 500; color: red"> Select Date:</label>
+                <label for = "scheduleDate" style="font-weight: 500; color: #212529"> Select Date:</label>
                 <input type = "date" id= "scheduleDate">
             </div>
         </div>
         <div class="schedule-grid" id="scheduleGrid">
-            <div style = "text-align: center; color: orange; padding: 20px;">Pick a date above to view bookings.</div>
+            <div style = "text-align: center; color: #495057; padding: 20px;">Pick a date above to view bookings.</div>
         </div>
-    </div>
+    </main>
 
     <script>
         const scheduleDate = document.getElementById("scheduleDate");
         const scheduleGrid = document.getElementById("scheduleGrid");
         const SHIFT_HOURS = ["08:00", "10:00", "12:00", "14:00", "16:00", "18:00", "20:00"];
+
+        // Helper function shared to create booking button 
+         function createBookingButton(hour){
+            const bookingBtn = document.createElement("button");
+            bookingBtn.type = "button";
+            bookingBtn.classList.add("book-btn");
+            bookingBtn.textContent = "Book Slot";
+            bookingBtn.setAttribute("aria-label", `Booking open slot at ${hour}`);
+            bookingBtn.onclick = async function(){
+                const selectedDate = scheduleDate.value;
+                const clientName = prompt("Enter client name");
+                if(!clientName || !clientName.trim()) return;
+
+                const clientPhone = prompt("Enter client phone number");
+                if(!clientPhone || !clientPhone.trim()) return;
+
+                const bookRes = await fetch("/owner/book", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        client_name: clientName.trim(),
+                        client_phone: clientPhone.trim(),
+                        appointment_date: `${selectedDate} ${hour}`
+                    })
+                });
+
+                if(bookRes.ok){
+                    scheduleDate.dispatchEvent(new Event("change"));
+                }
+                else{
+                    const errData = await bookRes.json();
+                    alert(errData.detail || "Could not book slot.");
+                }
+            };
+            return bookingBtn;
+        }
+
         // Helper function -- builds an open grid timeline
         function drawEmptyTimeline() {
             scheduleGrid.innerHTML = ""; // Clear current views
@@ -131,6 +189,7 @@
                 detailsArea.classList.add("status-details");
                 detailsArea.textContent = "Open — Available for Booking";
                 row.appendChild(detailsArea);
+                row.appendChild(createBookingButton(hour));
 
                 scheduleGrid.appendChild(row);
             });
@@ -174,44 +233,47 @@
                     const match = bookings.find(function(apptTuple) {
                         const appointmentTimeString = apptTuple[3]; // Index 3 holds timestamp string text
                         return appointmentTimeString && appointmentTimeString.endsWith(hour);
-                    });
-
-                    // Restores the conditional layout grid logic block
-                    if (match) {
-                        row.classList.add("booked");
-                        const appointmentId = match[0]; // Index 0 = ID number integer
-                        const clientName = match[1];    // Index 1 = Name text string
-                        const clientPhone = match[2];   // Index 2 = Phone text string
-                        detailsArea.textContent = `Client: ${clientName} | 📞 Phone: ${clientPhone}`;
-                        row.appendChild(detailsArea);
-
-                        // Cancel Button for owner 
-                        const cancelBtn = document.createElement("button");
-                        cancelBtn.classList.add("cancel-btn");
-                        cancelBtn.textContent = "Cancel Booking";
-                        cancelBtn.onclick = async function() {
-                            if (confirm(`Are you sure you want to delete ${clientName}'s booking at ${hour}?`)) {
-                                const cancelRes = await fetch("/cancel-appointment", {
-                                    method: "POST",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({ client_id: appointmentId })
-                                });
-                                if (cancelRes.ok) {
-                                    // Force calendar dropdown to refire its change logic loop to update display grids
-                                    scheduleDate.dispatchEvent(new Event('change'));
-                                }
-                            }
-                        };
-                        row.appendChild(cancelBtn);
-                    } else {
-                        row.classList.add("open");
-                        detailsArea.textContent = "Open — Available for Booking";
-                        row.appendChild(detailsArea);
                     }
+                );
 
-                    // Push structural row block onto the live grid layout
-                    scheduleGrid.appendChild(row);
-                });
+                // Restores the conditional layout grid logic block
+                if (match) {
+                    row.classList.add("booked");
+                    const appointmentId = match[0]; // Index 0 = ID number integer
+                    const clientName = match[1];    // Index 1 = Name text string
+                    const clientPhone = match[2];   // Index 2 = Phone text string
+                    detailsArea.textContent = `Client: ${clientName} | Phone: ${clientPhone}`;
+                    row.appendChild(detailsArea);
+
+                    // Cancel Button for owner 
+                    const cancelBtn = document.createElement("button");
+                    cancelBtn.classList.add("cancel-btn");
+                    cancelBtn.textContent = "Cancel Booking";
+                    cancelBtn.setAttribute("aria-label", `Cancel Booking for ${clientName} at ${hour}`);
+                    cancelBtn.onclick = async function() {
+                        if (confirm(`Are you sure you want to delete ${clientName}'s booking at ${hour}?`)) {
+                            const cancelRes = await fetch("/owner/cancel-appointment", {
+                                method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({ appointment_id: appointmentId })
+                            });
+                            if (cancelRes.ok) {
+                                // Force calendar dropdown to refire its change logic loop to update display grids
+                                scheduleDate.dispatchEvent(new Event('change'));
+                            }
+                        }
+                    };
+                    row.appendChild(cancelBtn);
+                } else {
+                    row.classList.add("open");
+                    detailsArea.textContent = "Open — Available for Booking";
+                    row.appendChild(detailsArea);
+                    row.appendChild(createBookingButton(hour));
+                }
+
+                // Push structural row block onto the live grid layout
+                scheduleGrid.appendChild(row);
+            });
             } catch (error) {
                 console.error("Dashboard connection sync failed:", error);
                 scheduleGrid.innerHTML = '<div style="text-align: center; color: #dc3545; padding: 20px;">Error loading schedule. Please check server connections.</div>';

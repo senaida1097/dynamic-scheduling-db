@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang = "en">
+    <head>
+        <meta charset = "UTF-8>
+        <meta name = "viewport" content = "width = device-width, initial-scale = 1.0">
+        <title>Book Appointment - {{ business_name }}</title>
+        <style>
+            body{
+                font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+                background-color: #f8f9fa;
+                margin: 0;
+                padding: 40px 20px;
+                color: #212529;
+            }
+            .booking-card{
+                max-width: 520px;
+                margin: 0 auto;
+                background: #f8f9fa;
+                padding: 32px;
+                border-radius: 12px;
+                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+            }
+            h1{
+                margin-top: 0;
+                font-size: 24px;
+                color: #212529;
+            }
+            h2{
+                font-size: 18px;
+                color: #212529;
+                margin-top: 0;
+            }
+            .subtitle {
+                color: #495057;
+                font-size: 14px;
+                margin-bottom: 24px;
+            }
+            .form-group{
+                margin-bottom: 16px;
+            }
+            label{
+                display: block;
+                font-size: 14px;
+                font-weight: 600;
+                margin-bottom: 6px;
+                color: #212529;
+            }
+            input, select{
+                width: 100%;
+                padding: 10px 12px;
+                border: 1px solid #6c757d;
+                border-radius: 6px;
+                font-size: 14px;
+                box-sizing: border-box;
+                background-color: #ffffff;
+                color: #212529;
+            }
+            input:focus-visible, select:focus-visible, button:focus-visible{
+                outline: 3px solid #0d6efd;
+                outline-offset: 2px;
+            }
+            button{
+                width: 100%;
+                padding: 12px;
+                background-color: #0b5ed7;
+                color: #ffffff;
+                border: none;
+                border-radius: 6px;
+                font-size: 15px;
+                font-weight: 600;
+                cursor: pointer;
+            }
+            button:hover{
+                background-color: #0a58ca;
+            }
+            .btn-cancel{
+                background-color: #b02a37;
+            }
+                    .btn-cancel:hover { background-color: #842029; }
+            .status-box {
+                margin-top: 16px;
+                padding: 12px;
+                border-radius: 6px;
+                font-size: 14px;
+                font-weight: 600;
+                display: none;
+            }
+            .status-success {
+                display: block;
+                background-color: #d1e7dd;
+                color: #0f5132;
+                border: 1px solid #badbcc;
+            }
+            .status-error {
+                display: block;
+                background-color: #fff5f5;
+                color: #842029;
+                border: 1px solid #f5c2c7;
+            }
+            hr{
+                border: none;
+                border-top: 1px solid #dee2e6;
+                margin: 28px 0;
+            }
+        </style>
+    </head>
+    <body>
+        <main class = "booking-card" data-owner-id="{{ owner_id }}">
+            <h1>Book Appointment with {{ business_name | title }}</h1>
+            <p class = "subtitle">Select a date - 2hr appointment slots</p>
+
+            <form id = "clientBookingForm">
+                <div class = "form-group">
+                    <label for = "bookingDate">Choose Date</label>
+                    <input type = "date" id = "bookingDate" required>
+                </div>
+
+                <div class = "form-group">
+                    <label for ="timeSlot">Available Times</label>
+                    <select id = "timeSlot" required disabled>
+                        <option value = "">Pick a date</option>
+                    </select>
+                </div>
+                <div class = "form-group">
+                    <label for = "clientName">Enter first and last name</label>
+                    <input type = "text" id = "clientName" required placeholder = "Enter first and last name">
+                </div>
+
+                <div class = "form-group">
+                    <label for = "clientPhone">Phone Number</label>
+                    <input type = "text" id = "clientPhone" required placeholder = "Enter phone number">
+                </div>
+
+                <button type = "submit">Confirm Appointment</button>
+            </form>
+
+            <div id = "bookStatus" class = "status-box" aria-live = "polite"></div>
+
+            <hr>
+            <h2>Need to Cancel an Appointment?</h2>
+            <form id = "clientCancelForm">
+                <div class = "form-group">
+                    <label for = "cancelApptId">Appointment Confirmation Number</label>
+                    <input type = "number" id = "cancelApptId" required placeholder = "Enter Booking Confirmation Number">
+                </div>
+                <div class = "form-group">
+                    <label for = "cancelPhone">Phone Number Used at Booking</label>
+                    <input type = "tel" id = "cancelPhone" required placeholder = "000-000-0000">
+                </div>
+                <button type = "submit" class = "btn-cancel">Cancel My Appointment</button>
+            </form>
+
+            <div id = "cancelStatus" class = "status-box" aria-live = "polite"></div>
+        </main>
+
+        <script>
+            const OWNER_ID = parseInt(document.querySelector(".booking-card").dataset.ownerId, 10);
+            const bookingDate = document.getElementById("bookingDate");
+            const timeSlot = document.getElementById("timeSlot");
+            const bookStatus = document.getElementById("bookStatus");
+            const cancelStatus = document.getElementById("cancelStatus");
+
+            // Fetch open dates dynamically when date changes
+            bookingDate.addEventListener("change", async function(){
+                const selectedDate = bookingDate.value;
+                if(!selectedDate) return;
+
+                timeSlot.disabled = true;
+                timeSlot.innerHTML = '<option value="">Loading available times...</option>';
+
+                const res = await fetch(`/available-slots?owner_id=${OWNER_ID}&date=${selectedDate}`);
+                const data = await res.json();
+
+                timeSlot.innerHTML = "";
+                if(!data.available_slots || data.available_slots.length === 0){
+                    timeSlot.innerHTML = '<option value="">No open slots on this date</option>';
+                    return;
+                }
+
+                data.available_slots.forEach(function(slot){
+                    const opt = document.createElement("option");
+                    opt.value = slot;
+                    opt.textContent = slot;
+                    timeSlot.appendChild(opt);
+                });
+                timeSlot.disabled = false;
+            });
+
+            // Client creating a new booking
+            document.getElementById("clientBookingForm").addEventListener("submit", async function(e){
+                e.preventDefault();
+                bookStatus.className = "status-box";
+
+                const payload = {
+                    owner_id: OWNER_ID,
+                    client_name: document.getElementById("clientName").value.trim(),
+                    client_phone: document.getElementById("clientPhone").value.trim(),
+                    appointment_date: `${bookingDate.value} ${timeSlot.value}`
+                };
+
+                const res = await fetch("/client/book", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if(res.ok){
+                    bookStatus.textContent = data.message;
+                    bookStatus.classList.add("status-success");
+                    bookingDate.dispatchEvent(new Event("change"));
+                }
+                else{
+                    bookStatus.textContent = data.detail || "Booking failed.";
+                    bookStatus.classList.add("status-error");
+                }
+            });
+
+            // Submitting client cancelling an appointment
+            document.getElementById("clientCancelForm").addEventListener("submit", async function(e){
+                e.preventDefault();
+                cancelStatus.className = "status-box";
+
+                const payload = {
+                    appointment_id: parseInt(document.getElementById("cancelApptId").value, 10),
+                    client_phone: document.getElementById("cancelPhone").value.trim()
+                };
+
+                const res = await fetch("/client/cancel", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json"},
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+
+                if(res.ok){
+                    cancelStatus.textContent = data.message;
+                    cancelStatus.classList.add("status-success");
+                    if(bookingDate.value)
+                        bookingDate.dispatchEvent(new Event("change"));
+                }
+                else{
+                    cancelStatus.textContent = data.detail || "Cancellation failed.";
+                    cancelStatus.classList.add("status-error");
+                }
+            });
+
+        </script>
+    </body>
+</html>
